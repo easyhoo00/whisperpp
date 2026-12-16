@@ -71,7 +71,7 @@ object Presets {
     val ElevenLabs = cloudSttPreset(
         type = ProviderType.ELEVENLABS,
         endpoint = "https://api.elevenlabs.io/v1",
-        models = listOf("scribe_v2" to "Scribe v2"),
+        models = listOf("scribe_v2_realtime" to "Scribe v2 Realtime"),
     )
 
     val Mistral = cloudSttPreset(
@@ -83,7 +83,7 @@ object Presets {
     val Soniox = cloudSttPreset(
         type = ProviderType.SONIOX,
         endpoint = "https://stt-rt.soniox.com",
-        models = listOf("stt-async-v5" to "Soniox v5"),
+        models = listOf("stt-rt-v6" to "Soniox v6"),
     )
 
     val Speechmatics = cloudSttPreset(

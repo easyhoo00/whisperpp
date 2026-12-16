@@ -27,9 +27,9 @@ internal class SonioxDialect(private val config: StreamingConfig) : StreamingDia
             .put("sample_rate", SAMPLE_RATE)
             .put("num_channels", 1)
             .put("enable_language_identification", true)
-        config.language?.let {
-            message.put("language_hints", JSONArray().put(it)).put("language_hints_strict", true)
-        }
+        // Fork: always hint Korean + English (selected language first) and never set
+        // `language_hints_strict`, which made a Korean-fixed take write English sentences in Hangul.
+        message.put("language_hints", JSONArray(languageHints(config.language)))
         if (config.vocabulary.isNotEmpty()) {
             message.put("context", JSONObject().put("terms", JSONArray(config.vocabulary)))
         }
@@ -81,6 +81,13 @@ internal class SonioxDialect(private val config: StreamingConfig) : StreamingDia
         private const val SAMPLE_RATE = 16_000
         private const val FIN = "<fin>"
         private const val END = "<end>"
+
+        /** Languages the user mixes in dictation; hinted on every session. */
+        val DEFAULT_LANGUAGE_HINTS = listOf("ko", "en")
+
+        /** The selected language (if any) first, then [DEFAULT_LANGUAGE_HINTS], without duplicates. */
+        fun languageHints(language: String?): List<String> =
+            (listOfNotNull(language) + DEFAULT_LANGUAGE_HINTS).distinct()
 
         /** The UI offers the async model id; the socket takes the realtime sibling. */
         fun wireModel(modelId: String): String = modelId.replace("-async-", "-rt-")

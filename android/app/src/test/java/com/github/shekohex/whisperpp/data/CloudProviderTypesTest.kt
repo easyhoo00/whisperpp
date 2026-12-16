@@ -117,9 +117,9 @@ class CloudProviderTypesTest {
     fun presets_offerEachCloudProviderWithAnSttModel() {
         for ((preset, type, model) in listOf(
             Triple(Presets.Deepgram, ProviderType.DEEPGRAM, "nova-3"),
-            Triple(Presets.ElevenLabs, ProviderType.ELEVENLABS, "scribe_v2"),
+            Triple(Presets.ElevenLabs, ProviderType.ELEVENLABS, "scribe_v2_realtime"),
             Triple(Presets.Mistral, ProviderType.MISTRAL, "voxtral-mini-latest"),
-            Triple(Presets.Soniox, ProviderType.SONIOX, "stt-async-v5"),
+            Triple(Presets.Soniox, ProviderType.SONIOX, "stt-rt-v6"),
             Triple(Presets.Speechmatics, ProviderType.SPEECHMATICS, "speechmatics-enhanced"),
             Triple(Presets.AssemblyAI, ProviderType.ASSEMBLYAI, "universal-3-6-pro"),
             Triple(Presets.Xai, ProviderType.XAI, "grok-voice-transcribe-2.0"),
