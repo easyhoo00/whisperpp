@@ -153,13 +153,12 @@ class TextCommitter(
         val insertionStart = selectionBefore?.let { minOf(it.start, it.end) }
         dropComposing()
 
+        // One atomic commitText (replaces our composing partial, else the selection). Composing the final
+        // text and then finishing it left some editors (Samsung Notes) with a stale composing span that
+        // they inserted a second time on the next touch.
         ic.beginBatchEdit()
         val failure = try {
-            when {
-                !ic.setComposingText(text, 1) -> "setComposingText rejected"
-                !ic.finishComposingText() -> "finishComposingText rejected"
-                else -> null
-            }
+            if (ic.commitText(text, 1)) null else "commitText rejected"
         } catch (e: Exception) {
             e.message ?: e::class.java.simpleName
         } finally {

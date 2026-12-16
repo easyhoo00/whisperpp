@@ -36,6 +36,19 @@ class TextCommitterTest {
     }
 
     @Test
+    fun commit_replacesPartialWithSingleCommit_withoutComposingFinalText() {
+        assertTrue(committer.setComposing(focus, "hel"))
+        val writesBefore = ic.composingWrites
+
+        committer.commit(focus, "hello")
+
+        // The final text goes in with one commitText, never as a composing span the editor might re-insert.
+        assertEquals(writesBefore, ic.composingWrites)
+        assertEquals("prefix hellosuffix", ic.getText())
+        assertNull(ic.composingRegion())
+    }
+
+    @Test
     fun commit_withoutEditor_reportsNoField() {
         val detached = TextCommitter { null }
         assertEquals(TextCommitter.CommitResult.NoField, detached.commit(focus, "RAW"))
