@@ -47,19 +47,20 @@ class SonioxDialectTest {
         assertEquals(16000, config.getInt("sample_rate"))
         assertEquals(1, config.getInt("num_channels"))
         assertTrue(config.getBoolean("enable_language_identification"))
-        assertEquals("ar", config.getJSONArray("language_hints").getString(0))
-        assertTrue(config.getBoolean("language_hints_strict"))
+        assertEquals(listOf("ar", "ko", "en"), config.getJSONArray("language_hints").let { a -> (0 until a.length()).map(a::getString) })
+        assertFalse(config.has("language_hints_strict"))
         assertEquals("Kotlin", config.getJSONObject("context").getJSONArray("terms").getString(0))
     }
 
     @Test
-    fun autoLanguageAndNoVocabulary_omitHintsAndContext() = runTest {
+    fun autoLanguageAndNoVocabulary_hintKoreanAndEnglish_withoutStrictOrContext() = runTest {
         session().start()
         val socket = factory.sockets.single()
         socket.open()
 
         val config = socket.json.single()
-        assertFalse(config.has("language_hints"))
+        val hints = config.getJSONArray("language_hints")
+        assertEquals(listOf("ko", "en"), (0 until hints.length()).map(hints::getString))
         assertFalse(config.has("language_hints_strict"))
         assertFalse(config.has("context"))
     }
@@ -140,5 +141,6 @@ class SonioxDialectTest {
     fun wireModel_mapsAsyncIdToRealtime() {
         assertEquals("stt-rt-v5", SonioxDialect.wireModel("stt-async-v5"))
         assertEquals("stt-rt-v5", SonioxDialect.wireModel("stt-rt-v5"))
+        assertEquals("stt-rt-v6", SonioxDialect.wireModel("stt-rt-v6"))
     }
 }
