@@ -772,4 +772,13 @@
     <string name="autolearn_privacy_status_off">Auto-Learn is off</string>
     <string name="autolearn_privacy_body">When on, edits you make to dictated text are reviewed by an AI model. Only the edited words plus up to 3 words around each edit are sent, and only to the review provider chosen in Dictionary settings (by default your enhancement provider). Nothing is captured in password or private fields or in apps blocked below. Turn it off in Dictionary settings.</string>
     <string name="autolearn_privacy_open_settings">Open Dictionary settings</string>
+
+    <!-- Floating bubble (accessibility) -->
+    <string name="bubble_service_label">Whisper++ S bubble</string>
+    <string name="bubble_service_summary">Floating mic for dictating with your usual keyboard</string>
+    <string name="bubble_service_description">Shows a floating mic while a text field is focused, so you can dictate without switching keyboards. The service only learns which field is focused and writes the transcript into it. It does not read screen content.</string>
+    <string name="bubble_mic_description">Dictate</string>
+    <string name="bubble_no_field">Tap a text field first</string>
+    <string name="bubble_cancelled">Dictation cancelled</string>
+    <string name="bubble_disclosure_needed">Dictate once with the Whisper++ S keyboard first to accept the privacy notice</string>
 </resources>
