@@ -10,7 +10,8 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.github.shekohex.whisperpp"
+        // Fork: own application id so it installs next to upstream Whisper++.
+        applicationId = "com.github.shekohex.whisperpp.somdam"
         minSdk = 24
         targetSdk = 36
         versionCode = (project.findProperty("versionCode")?.toString()?.toInt()) ?: 4
@@ -25,8 +26,8 @@ android {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         }
 
-        val githubRepo = project.findProperty("githubRepo")?.toString() ?: "shekohex/whisperpp"
-        val updateChannel = project.findProperty("updateChannel")?.toString() ?: "stable"
+        val githubRepo = project.findProperty("githubRepo")?.toString() ?: "easyhoo00/whisperpp"
+        val updateChannel = project.findProperty("updateChannel")?.toString() ?: "nightly"
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         buildConfigField("String", "UPDATE_CHANNEL", "\"$updateChannel\"")
     }
