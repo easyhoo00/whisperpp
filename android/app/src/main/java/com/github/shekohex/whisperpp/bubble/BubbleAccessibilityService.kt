@@ -87,7 +87,7 @@ class BubbleAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun setUp() {
-        val bubble = BubbleOverlay(this, onTap = ::onBubbleTap, onLongPress = ::onBubbleLongPress)
+        val bubble = BubbleOverlay(this, onTap = ::onBubbleTap, onLongPress = ::cancelDictation, onCancel = ::cancelDictation)
         overlay = bubble
         adapter = AccessibilityInputConnectionAdapter(bubble.anchorView) { inputMethod?.currentInputConnection }
         val c = ImeComponents(host, scope)
@@ -99,7 +99,7 @@ class BubbleAccessibilityService : AccessibilityService() {
         scope.launch {
             c.session.state.collect { state ->
                 busy = c.session.isBusy
-                bubble.setLook(lookFor(state))
+                bubble.setLook(lookFor(state), cancellable = canDiscard(state))
                 if (!busy && !inputActive) scheduleHide()
             }
         }
@@ -168,13 +168,17 @@ class BubbleAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun onBubbleLongPress() {
+    private fun cancelDictation() {
         val c = components ?: return
-        if (c.session.isBusy) {
-            c.router.onRecordIntent(RecordIntent.Cancel)
-            showShortToast(getString(R.string.bubble_cancelled))
-        }
+        if (!c.session.isBusy) return
+        val discards = canDiscard(c.session.state.value)
+        c.router.onRecordIntent(RecordIntent.Cancel)
+        if (discards) showShortToast(getString(R.string.bubble_cancelled))
     }
+
+    /** Later states only skip the enhancement and still insert the raw transcript, so they offer no cancel button. */
+    private fun canDiscard(state: SessionState): Boolean =
+        state is SessionState.Starting || state is SessionState.Recording || state is SessionState.Transcribing
 
     private suspend fun startDictation() {
         val c = components ?: return

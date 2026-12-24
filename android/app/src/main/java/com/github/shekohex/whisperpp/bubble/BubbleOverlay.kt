@@ -14,7 +14,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,13 +22,15 @@ import kotlin.math.abs
 
 /**
  * The floating mic: an accessibility overlay window (needs no "display over other apps" permission),
- * never focusable so the editor and its keyboard keep focus. Tap toggles dictation, long press cancels,
- * drag moves it. A small panel above the mic shows the live transcript.
+ * never focusable so the editor and its keyboard keep focus. Tap toggles dictation, drag moves it. While a
+ * take can still be dropped, a cancel button sits next to the mic (long press on the mic cancels too).
+ * A small panel above the mic shows the live transcript.
  */
 internal class BubbleOverlay(
     private val context: Context,
     private val onTap: () -> Unit,
     private val onLongPress: () -> Unit,
+    private val onCancel: () -> Unit,
 ) {
     enum class Look { READY, RECORDING, PAUSED, BUSY }
 
@@ -62,13 +63,34 @@ internal class BubbleOverlay(
         maxWidth = context.resources.displayMetrics.widthPixels * 3 / 4
         visibility = View.GONE
     }
+    private val cancel = ImageView(context).apply {
+        setImageResource(R.drawable.ic_close)
+        setColorFilter(Color.WHITE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xE0202124.toInt())
+        }
+        val pad = dp(12)
+        setPadding(pad, pad, pad, pad)
+        elevation = dp(6).toFloat()
+        contentDescription = context.getString(R.string.record_action_cancel)
+        visibility = View.GONE
+        setOnClickListener { onCancel() }
+    }
+    private val buttons = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        // Placement is physical (left / right edge), so the order must not flip in RTL locales.
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        addView(cancel, LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)))
+        addView(mic, LinearLayout.LayoutParams(dp(MIC_SIZE_DP), dp(MIC_SIZE_DP)))
+    }
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.END
         addView(caption, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(6)
         })
-        addView(FrameLayout(context).apply { addView(mic, FrameLayout.LayoutParams(dp(56), dp(56))) })
+        addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     private val params = WindowManager.LayoutParams(
@@ -78,23 +100,26 @@ internal class BubbleOverlay(
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT,
     ).apply {
-        gravity = Gravity.TOP or Gravity.END
-        x = dp(8)
         y = context.resources.displayMetrics.heightPixels / 3
     }
 
+    private var placement = BubblePlacement(anchoredLeft = false, inset = dp(8))
     private var attached = false
 
     /** A view to back the input-connection adapter; never shown. */
     val anchorView: View get() = root
 
     init {
-        setLook(Look.READY)
+        setLook(Look.READY, cancellable = false)
+        applyPlacement()
         installTouchHandling()
     }
 
     fun show() {
         if (attached) return
+        // The screen may have been folded, unfolded or rotated since the last time.
+        placement = placement.reanchored(screenWidth(), dp(MIC_SIZE_DP))
+        applyPlacement()
         runCatching { windowManager.addView(root, params) }.onSuccess { attached = true }
     }
 
@@ -106,7 +131,8 @@ internal class BubbleOverlay(
 
     val isShown: Boolean get() = attached
 
-    fun setLook(look: Look) {
+    /** [cancellable] shows the cancel button next to the mic. */
+    fun setLook(look: Look, cancellable: Boolean) {
         micBackground.setColor(
             when (look) {
                 Look.READY -> 0xFF455A64.toInt()
@@ -116,6 +142,7 @@ internal class BubbleOverlay(
             }
         )
         mic.alpha = if (look == Look.BUSY) 0.7f else 1f
+        cancel.visibility = if (cancellable) View.VISIBLE else View.GONE
     }
 
     fun setCaption(text: String?) {
@@ -126,14 +153,39 @@ internal class BubbleOverlay(
             caption.text = text
             caption.visibility = View.VISIBLE
         }
+        updateWindow()
+    }
+
+    /** Pins the mic to its edge; the cancel button and the caption go on the side facing the middle. */
+    @SuppressLint("RtlHardcoded")
+    private fun applyPlacement() {
+        val edge = if (placement.anchoredLeft) Gravity.LEFT else Gravity.RIGHT
+        params.gravity = Gravity.TOP or edge
+        params.x = placement.inset
+        root.gravity = edge
+        val cancelIndex = if (placement.anchoredLeft) 1 else 0
+        if (buttons.indexOfChild(cancel) != cancelIndex) {
+            buttons.removeView(cancel)
+            buttons.addView(cancel, cancelIndex)
+        }
+        (cancel.layoutParams as LinearLayout.LayoutParams).apply {
+            leftMargin = if (placement.anchoredLeft) dp(CANCEL_GAP_DP) else 0
+            rightMargin = if (placement.anchoredLeft) 0 else dp(CANCEL_GAP_DP)
+        }
+        updateWindow()
+    }
+
+    private fun updateWindow() {
         if (attached) runCatching { windowManager.updateViewLayout(root, params) }
     }
+
+    private fun screenWidth(): Int = context.resources.displayMetrics.widthPixels
 
     @SuppressLint("ClickableViewAccessibility")
     private fun installTouchHandling() {
         var downRawX = 0f
         var downRawY = 0f
-        var startX = 0
+        var start = placement
         var startY = 0
         var dragging = false
         var longPressed = false
@@ -148,7 +200,7 @@ internal class BubbleOverlay(
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    startX = params.x
+                    start = placement
                     startY = params.y
                     dragging = false
                     longPressed = false
@@ -162,22 +214,38 @@ internal class BubbleOverlay(
                         handler.removeCallbacks(longPress)
                     }
                     if (dragging) {
-                        // Gravity END: x grows to the left.
-                        params.x = (startX - dx).toInt().coerceAtLeast(0)
+                        placement = start.draggedBy(dx, screenWidth(), dp(MIC_SIZE_DP))
+                        params.x = placement.inset
                         params.y = (startY + dy).toInt().coerceAtLeast(0)
-                        if (attached) runCatching { windowManager.updateViewLayout(root, params) }
+                        updateWindow()
                     }
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPress)
-                    if (!dragging && !longPressed) onTap()
+                    if (dragging) settleDrag() else if (!longPressed) onTap()
                 }
-                MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(longPress)
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    if (dragging) settleDrag()
+                }
             }
             true
         }
     }
 
+    private fun settleDrag() {
+        placement = placement.reanchored(screenWidth(), dp(MIC_SIZE_DP))
+        applyPlacement()
+    }
+
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics).toInt()
+
+    private companion object {
+        const val MIC_SIZE_DP = 56
+        const val CANCEL_SIZE_DP = 48
+
+        /** Wide enough that reaching for the mic to finish does not hit cancel. */
+        const val CANCEL_GAP_DP = 12
+    }
 }
