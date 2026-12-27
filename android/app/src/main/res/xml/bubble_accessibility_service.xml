@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Floating-bubble dictation: flagInputMethodEditor gives the service an input connection to the
-     focused editor (Android 13+); no window content is retrieved. -->
+     focused editor (Android 13+). flagRetrieveInteractiveWindows tells it whether the keyboard window is up;
+     Android only grants that together with canRetrieveWindowContent, but the service never reads content. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/bubble_service_description"
     android:summary="@string/bubble_service_summary"
-    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityEventTypes="typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagInputMethodEditor"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityFlags="flagInputMethodEditor|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
     android:notificationTimeout="100" />

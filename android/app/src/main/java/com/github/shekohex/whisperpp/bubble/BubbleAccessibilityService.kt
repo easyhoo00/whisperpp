@@ -3,6 +3,7 @@ package com.github.shekohex.whisperpp.bubble
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -36,7 +37,7 @@ private const val HIDE_DELAY_MS = 600L
 
 /**
  * Floating-bubble dictation (Wispr Flow style): the user keeps their own keyboard; a mic bubble appears
- * while a text field has input, and the transcript is written through the accessibility service's
+ * while a text field has input and the keyboard is up, and the transcript is written through the accessibility service's
  * input connection (Android 13+). Reuses the keyboard's whole dictation stack ([ImeComponents]) behind
  * an [ImeHost] backed by this service, so providers, dictionary, replacements, enhancement and history
  * behave exactly as in the keyboard.
@@ -50,9 +51,13 @@ class BubbleAccessibilityService : AccessibilityService() {
     private var components: ImeComponents? = null
     private var editorInfo: EditorInfo? = null
     private var inputActive = false
+    private var keyboardShown = true
     private var busy = false
 
-    private val hideRunnable = Runnable { if (!inputActive && !busy) overlay?.hide() }
+    /** Apps can keep a field focused after the keyboard closes (map navigation), so focus alone is not enough. */
+    private val wanted: Boolean get() = inputActive && keyboardShown
+
+    private val hideRunnable = Runnable { if (!wanted && !busy) overlay?.hide() }
 
     private val host = object : ImeHost {
         override val context: Context
@@ -100,7 +105,7 @@ class BubbleAccessibilityService : AccessibilityService() {
             c.session.state.collect { state ->
                 busy = c.session.isBusy
                 bubble.setLook(lookFor(state), cancellable = canDiscard(state))
-                if (!busy && !inputActive) scheduleHide()
+                if (!busy && !wanted) scheduleHide()
             }
         }
         scope.launch { c.session.liveTranscript.collect { bubble.setCaption(it) } }
@@ -140,7 +145,18 @@ class BubbleAccessibilityService : AccessibilityService() {
             !SecureFieldDetector.detect(attribute).isSecure &&
             attribute.packageName != packageName
         inputActive = usable
-        if (usable) {
+        keyboardShown = readKeyboardShown()
+        updateVisibility()
+    }
+
+    private fun onEditorFinished() {
+        inputActive = false
+        (adapter as? AccessibilityInputConnectionAdapter)?.dropPending()
+        scheduleHide()
+    }
+
+    private fun updateVisibility() {
+        if (wanted) {
             handler.removeCallbacks(hideRunnable)
             overlay?.show()
         } else {
@@ -148,10 +164,14 @@ class BubbleAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun onEditorFinished() {
-        inputActive = false
-        (adapter as? AccessibilityInputConnectionAdapter)?.dropPending()
-        scheduleHide()
+    /** Looks only at the types of the windows on screen, never at their content. */
+    private fun readKeyboardShown(): Boolean {
+        val config = resources.configuration
+        return KeyboardPresence.isShown(
+            windowTypes = windows.map { it.type },
+            hardwareKeyboard = config.keyboard == Configuration.KEYBOARD_QWERTY &&
+                config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO,
+        )
     }
 
     private fun scheduleHide() {
@@ -201,7 +221,13 @@ class BubbleAccessibilityService : AccessibilityService() {
         else -> BubbleOverlay.Look.BUSY
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED || components == null) return
+        val shown = readKeyboardShown()
+        if (shown == keyboardShown) return
+        keyboardShown = shown
+        updateVisibility()
+    }
 
     override fun onInterrupt() = Unit
 
