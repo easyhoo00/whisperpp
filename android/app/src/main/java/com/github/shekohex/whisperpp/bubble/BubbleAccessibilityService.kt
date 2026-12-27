@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import com.github.shekohex.whisperpp.R
 import com.github.shekohex.whisperpp.app.appContainer
 import com.github.shekohex.whisperpp.data.PreferenceKeys.ACTIVE_TEXT_MODEL_ID
@@ -68,7 +69,7 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
     private var translation: Job? = null
     private var lastTranslation: Translation? = null
 
-    /** What the translate button last replaced, so a second tap can bring the Korean back. */
+    /** What the translate button last replaced, so further taps switch between the two without a new request. */
     private data class Translation(val focus: FocusKey?, val korean: String, val english: String)
 
     /** Apps can keep a field focused after the keyboard closes (map navigation), so focus alone is not enough. */
@@ -249,12 +250,10 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
         val field = adapter?.readField() ?: return showShortToast(getString(R.string.bubble_translate_unreadable))
         val focus = c.lastFocusKey
         val last = lastTranslation
-        if (last != null && last.focus == focus && field.sameAs(last.english)) {
-            lastTranslation = null
-            if (adapter?.replaceField(field, last.korean) == true) {
-                showShortToast(getString(R.string.bubble_translate_restored))
-            }
-            return
+        if (last != null && last.focus == focus) {
+            if (field.sameAs(last.english)) return swapField(field, last.korean, R.string.bubble_translate_restored)
+            // Unchanged Korean needs no second request: the English is still known.
+            if (field.sameAs(last.korean)) return swapField(field, last.english, R.string.bubble_translate_done)
         }
         when {
             field.text.isBlank() -> showShortToast(getString(R.string.bubble_translate_empty))
@@ -262,6 +261,11 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
             !field.hasKorean -> showShortToast(getString(R.string.bubble_translate_no_korean))
             else -> startTranslation(field.text, focus)
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun swapField(field: FieldText, text: String, @StringRes notice: Int) {
+        if (adapter?.replaceField(field, text) == true) showShortToast(getString(notice))
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
