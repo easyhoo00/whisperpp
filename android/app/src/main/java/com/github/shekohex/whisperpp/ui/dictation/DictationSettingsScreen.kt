@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_RECORDING_START
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_SEND_AFTER_INSERT
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_SWITCH_BACK
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_TRANSCRIBE_ON_PAUSE
+import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_TRANSLATE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.CANCEL_CONFIRMATION
 import com.github.shekohex.whisperpp.data.PreferenceKeys.COMMAND_MODE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.FILTER_FILLERS_ENABLED
@@ -128,6 +130,15 @@ fun DictationSettingsScreen(
                 KEYBOARD_SHOW_LIVE_TRANSCRIPT,
                 true,
                 supporting = stringResource(R.string.settings_show_live_transcript_desc),
+            )
+        }
+        SectionCard(title = stringResource(R.string.dictation_group_bubble)) {
+            Toggle(
+                Icons.Default.Translate,
+                stringResource(R.string.settings_bubble_translate),
+                BUBBLE_TRANSLATE_ENABLED,
+                false,
+                supporting = stringResource(R.string.settings_bubble_translate_desc),
             )
         }
         SectionCard(title = stringResource(R.string.dictation_group_extras)) {

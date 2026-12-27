@@ -123,10 +123,10 @@ class OpenAiCompatibleChatTest {
 
     @Test
     fun reasoningRule_matchesOnlyReasoningIds() {
-        listOf("o1", "o1-preview", "o3", "o3-mini", "o4-mini", "gpt-5", "gpt-5-nano").forEach {
+        listOf("o1", "o1-preview", "o3", "o3-mini", "o4-mini", "gpt-5", "gpt-5-nano", "gpt-6-luna", "gpt-6.1-terra").forEach {
             assertTrue(it, isOpenAiReasoningModel(it))
         }
-        listOf("gpt-4o", "gpt-4.1-mini", "gpt-5-chat-latest", "omni-moderation-latest", "llama-3.3-70b").forEach {
+        listOf("gpt-4o", "gpt-4.1-mini", "gpt-5-chat-latest", "gpt-oss-120b", "omni-moderation-latest", "llama-3.3-70b").forEach {
             assertFalse(it, isOpenAiReasoningModel(it))
         }
     }

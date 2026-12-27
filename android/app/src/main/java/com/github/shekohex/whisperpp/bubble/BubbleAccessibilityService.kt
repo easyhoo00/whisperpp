@@ -16,19 +16,28 @@ import android.view.inputmethod.InputConnection
 import androidx.annotation.RequiresApi
 import com.github.shekohex.whisperpp.R
 import com.github.shekohex.whisperpp.app.appContainer
+import com.github.shekohex.whisperpp.data.PreferenceKeys.ACTIVE_TEXT_MODEL_ID
+import com.github.shekohex.whisperpp.data.PreferenceKeys.ACTIVE_TEXT_PROVIDER_ID
+import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_TRANSLATE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.DISCLOSURE_SHOWN_DICTATION_AUDIO
 import com.github.shekohex.whisperpp.dictation.FocusKey
 import com.github.shekohex.whisperpp.domain.dictation.SessionState
+import com.github.shekohex.whisperpp.domain.providers.toProviderUserMessage
+import com.github.shekohex.whisperpp.ime.ClipboardAccess
 import com.github.shekohex.whisperpp.ime.ImeComponents
 import com.github.shekohex.whisperpp.ime.ImeHost
 import com.github.shekohex.whisperpp.ime.KeyboardStateProjector
 import com.github.shekohex.whisperpp.ime.showShortToast
 import com.github.shekohex.whisperpp.privacy.SecureFieldDetector
 import com.github.shekohex.whisperpp.ui.keyboard.RecordIntent
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 
@@ -47,17 +56,24 @@ class BubbleAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var overlay: BubbleOverlay? = null
-    private var adapter: InputConnection? = null
+    private var adapter: AccessibilityInputConnectionAdapter? = null
     private var components: ImeComponents? = null
     private var editorInfo: EditorInfo? = null
     private var inputActive = false
     private var keyboardShown = true
     private var busy = false
+    private var translateEnabled = false
+    private var translator: BubbleTranslator? = null
+    private var translation: Job? = null
+    private var lastTranslation: Translation? = null
+
+    /** What the translate button last replaced, so a second tap can bring the Korean back. */
+    private data class Translation(val focus: FocusKey?, val korean: String, val english: String)
 
     /** Apps can keep a field focused after the keyboard closes (map navigation), so focus alone is not enough. */
     private val wanted: Boolean get() = inputActive && keyboardShown
 
-    private val hideRunnable = Runnable { if (!wanted && !busy) overlay?.hide() }
+    private val hideRunnable = Runnable { if (!wanted && !busy && translation == null) overlay?.hide() }
 
     private val host = object : ImeHost {
         override val context: Context
@@ -92,7 +108,13 @@ class BubbleAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun setUp() {
-        val bubble = BubbleOverlay(this, onTap = ::onBubbleTap, onLongPress = ::cancelDictation, onCancel = ::cancelDictation)
+        val bubble = BubbleOverlay(
+            this,
+            onTap = ::onBubbleTap,
+            onLongPress = ::cancelCurrent,
+            onCancel = ::cancelCurrent,
+            onTranslate = ::onTranslateTap,
+        )
         overlay = bubble
         adapter = AccessibilityInputConnectionAdapter(bubble.anchorView) { inputMethod?.currentInputConnection }
         val c = ImeComponents(host, scope)
@@ -102,11 +124,21 @@ class BubbleAccessibilityService : AccessibilityService() {
             observeSession(c.session, c.sessionEvents::onEvent)
         }
         scope.launch {
-            c.session.state.collect { state ->
+            c.session.state.collect {
                 busy = c.session.isBusy
-                bubble.setLook(lookFor(state), cancellable = canDiscard(state))
+                refreshLook()
                 if (!busy && !wanted) scheduleHide()
             }
+        }
+        translator = createTranslator()
+        scope.launch {
+            appContainer.settingsDataStore.data
+                .map { it[BUBBLE_TRANSLATE_ENABLED] ?: false }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    translateEnabled = enabled
+                    refreshLook()
+                }
         }
         scope.launch { c.session.liveTranscript.collect { bubble.setCaption(it) } }
         scope.launch {
@@ -149,9 +181,10 @@ class BubbleAccessibilityService : AccessibilityService() {
         updateVisibility()
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun onEditorFinished() {
         inputActive = false
-        (adapter as? AccessibilityInputConnectionAdapter)?.dropPending()
+        adapter?.dropPending()
         scheduleHide()
     }
 
@@ -181,11 +214,110 @@ class BubbleAccessibilityService : AccessibilityService() {
 
     private fun onBubbleTap() {
         val c = components ?: return
+        if (translation != null) return
         when (val state = c.session.state.value) {
             is SessionState.Idle, is SessionState.Error, SessionState.Cancelled -> scope.launch { startDictation() }
             is SessionState.Recording -> c.router.onRecordIntent(RecordIntent.Stop)
             else -> Log.i(TAG, "tap ignored in $state")
         }
+    }
+
+    private fun createTranslator(): BubbleTranslator {
+        val container = appContainer
+        return BubbleTranslator(
+            providers = { container.settingsRepository.providers.first() },
+            textSelection = {
+                val prefs = container.settingsDataStore.data.first()
+                val provider = prefs[ACTIVE_TEXT_PROVIDER_ID]
+                val model = prefs[ACTIVE_TEXT_MODEL_ID]
+                if (provider != null && model != null) provider to model else null
+            },
+            hasCredential = { !container.secretsStore.getProviderApiKey(it).isNullOrBlank() },
+            connect = { provider, model -> container.providerFactory.enhancement(provider, model) },
+            prompt = { resources.openRawResource(R.raw.translation_prompt).bufferedReader().use { it.readText() } },
+        )
+    }
+
+    /** Replaces the Korean in the field with English, or brings the Korean back if the English is still there. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun onTranslateTap() {
+        val c = components ?: return
+        if (busy || translation != null) return
+        if (!inputActive) return showShortToast(getString(R.string.bubble_no_field))
+        if (c.sendBlock.shouldBlock()) return showShortToast(c.blockedNotice())
+        val field = adapter?.readField() ?: return showShortToast(getString(R.string.bubble_translate_unreadable))
+        val focus = c.lastFocusKey
+        val last = lastTranslation
+        if (last != null && last.focus == focus && field.sameAs(last.english)) {
+            lastTranslation = null
+            if (adapter?.replaceField(field, last.korean) == true) {
+                showShortToast(getString(R.string.bubble_translate_restored))
+            }
+            return
+        }
+        when {
+            field.text.isBlank() -> showShortToast(getString(R.string.bubble_translate_empty))
+            field.mayBeCut -> showShortToast(getString(R.string.bubble_translate_too_long))
+            !field.hasKorean -> showShortToast(getString(R.string.bubble_translate_no_korean))
+            else -> startTranslation(field.text, focus)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun startTranslation(korean: String, focus: FocusKey?) {
+        val translator = translator ?: return
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                when (val result = translator.translate(korean)) {
+                    is BubbleTranslator.Outcome.Translated -> insertTranslation(Translation(focus, korean, result.text))
+                    BubbleTranslator.Outcome.NoModel -> showShortToast(getString(R.string.bubble_translate_no_model))
+                    BubbleTranslator.Outcome.TimedOut -> showShortToast(getString(R.string.bubble_translate_timed_out))
+                    is BubbleTranslator.Outcome.Failed -> showShortToast(
+                        result.error?.let { getString(R.string.bubble_translate_failed, it.toProviderUserMessage(this@BubbleAccessibilityService)) }
+                            ?: getString(R.string.bubble_translate_failed_plain)
+                    )
+                }
+            } finally {
+                translation = null
+                refreshLook()
+                if (!wanted) scheduleHide()
+            }
+        }
+        translation = job
+        refreshLook()
+        job.start()
+    }
+
+    /** Never overwrites text that changed during the translation; the English goes to the clipboard then. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun insertTranslation(done: Translation) {
+        val field = if (inputActive && components?.lastFocusKey == done.focus) adapter?.readField() else null
+        val replaced = field != null && field.text == done.korean && adapter?.replaceField(field, done.english) == true
+        if (replaced) {
+            lastTranslation = done
+            showShortToast(getString(R.string.bubble_translate_done))
+        } else {
+            ClipboardAccess(this).copy(done.english)
+            showShortToast(getString(R.string.bubble_translate_copied))
+        }
+    }
+
+    private fun cancelCurrent() {
+        val running = translation
+        if (running == null) return cancelDictation()
+        running.cancel()
+        showShortToast(getString(R.string.bubble_translate_cancelled))
+    }
+
+    private fun refreshLook() {
+        val state = components?.session?.state?.value ?: return
+        val translating = translation != null
+        val look = if (translating) BubbleOverlay.Look.BUSY else lookFor(state)
+        overlay?.setLook(
+            look,
+            cancellable = translating || canDiscard(state),
+            translatable = translateEnabled && look == BubbleOverlay.Look.READY,
+        )
     }
 
     private fun cancelDictation() {

@@ -62,6 +62,8 @@ object PreferenceKeys {
     val KEYBOARD_SHOW_LIVE_TRANSCRIPT = booleanPreferencesKey("keyboard-show-live-transcript")
     /** Keep the screen on while a recording is running, for hands-free dictation. Default true. */
     val KEEP_SCREEN_AWAKE = booleanPreferencesKey("keep-screen-awake")
+    /** Show the button next to the floating mic that translates the field into English. Default false. */
+    val BUBBLE_TRANSLATE_ENABLED = booleanPreferencesKey("bubble-translate-enabled")
     val SECURE_FIELD_EXPLANATION_DONT_SHOW_AGAIN = booleanPreferencesKey("secure-field-explanation-dont-show-again")
     val VERBOSE_NETWORK_LOGS_ENABLED = booleanPreferencesKey("verbose-network-logs-enabled")
     val DISCLOSURE_SHOWN_DICTATION_AUDIO = booleanPreferencesKey("disclosure-shown-dictation-audio")
@@ -159,6 +161,7 @@ object PreferenceKeys {
         KEYBOARD_SHOW_MODE,
         KEYBOARD_SHOW_LIVE_TRANSCRIPT,
         KEEP_SCREEN_AWAKE,
+        BUBBLE_TRANSLATE_ENABLED,
         SECURE_FIELD_EXPLANATION_DONT_SHOW_AGAIN,
         VERBOSE_NETWORK_LOGS_ENABLED,
         DISCLOSURE_SHOWN_DICTATION_AUDIO,

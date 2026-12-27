@@ -93,6 +93,28 @@ internal class AccessibilityInputConnectionAdapter(
 
     override fun endBatchEdit(): Boolean = true
 
+    /** The focused field's whole text, up to [FieldText.MAX_CHARS] on each side of the cursor; null when the app gives none. */
+    fun readField(): FieldText? {
+        val s = surrounding(FieldText.MAX_CHARS, FieldText.MAX_CHARS) ?: return null
+        return FieldText(s.text.toString(), s.selectionStart, s.selectionEnd, s.offset)
+    }
+
+    /** Replaces the text described by [current], which must have just been read, with [replacement]. */
+    fun replaceField(current: FieldText, replacement: String): Boolean {
+        pendingComposing = null
+        return call { ic ->
+            if (current.offset >= 0) {
+                ic.setSelection(current.offset, current.offset + current.text.length)
+            } else {
+                // Without an offset, delete around the cursor. The empty commit first ends the keyboard's composing
+                // text, which deleteSurroundingText would skip, and removes any selected text.
+                ic.commitText("", 1, null)
+                ic.deleteSurroundingText(current.beforeCursor, current.afterCursor)
+            }
+            ic.commitText(replacement, 1, null)
+        }
+    }
+
     /** Forgets text remembered by [setComposingText] without writing it. */
     fun dropPending() {
         pendingComposing = null
