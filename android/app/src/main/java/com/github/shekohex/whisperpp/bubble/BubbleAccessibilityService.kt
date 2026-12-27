@@ -19,6 +19,7 @@ import com.github.shekohex.whisperpp.R
 import com.github.shekohex.whisperpp.app.appContainer
 import com.github.shekohex.whisperpp.data.PreferenceKeys.ACTIVE_TEXT_MODEL_ID
 import com.github.shekohex.whisperpp.data.PreferenceKeys.ACTIVE_TEXT_PROVIDER_ID
+import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_TRANSLATE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.DISCLOSURE_SHOWN_DICTATION_AUDIO
 import com.github.shekohex.whisperpp.dictation.FocusKey
@@ -64,6 +65,9 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
     private var inputActive = false
     private var keyboardShown = true
     private var busy = false
+
+    /** The user's own on / off switch (app setting or Quick Settings tile); off until the setting is read. */
+    private var bubbleEnabled = false
     private var translateEnabled = false
     private var translator: BubbleTranslator? = null
     private var translation: Job? = null
@@ -73,7 +77,7 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
     private data class Translation(val focus: FocusKey?, val korean: String, val english: String)
 
     /** Apps can keep a field focused after the keyboard closes (map navigation), so focus alone is not enough. */
-    private val wanted: Boolean get() = inputActive && keyboardShown
+    private val wanted: Boolean get() = bubbleEnabled && inputActive && keyboardShown
 
     private val hideRunnable = Runnable { if (!wanted && !busy && translation == null) overlay?.hide() }
 
@@ -131,6 +135,16 @@ class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
                 refreshLook()
                 if (!busy && !wanted) scheduleHide()
             }
+        }
+        scope.launch {
+            appContainer.settingsDataStore.data
+                .map { it[BUBBLE_ENABLED] ?: true }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    // Turning it off during a dictation or translation lets that finish first (see hideRunnable).
+                    bubbleEnabled = enabled
+                    updateVisibility()
+                }
         }
         translator = createTranslator()
         scope.launch {
