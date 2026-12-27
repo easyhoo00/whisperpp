@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,7 +78,8 @@ class AutoLearnPendingQueueTest {
                 queue.enqueue((1..3).map(::candidate))
                 queue.claimBatch(max = 1)
             }
-            firstScope.cancel()
+            // The file is free for a second store only once the first scope has completed.
+            runBlocking { firstScope.coroutineContext.job.cancelAndJoin() }
 
             val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             runBlocking {
