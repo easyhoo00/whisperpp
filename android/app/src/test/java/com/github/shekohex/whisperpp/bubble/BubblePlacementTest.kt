@@ -35,4 +35,11 @@ class BubblePlacementTest {
         const val SCREEN = 1000
         const val MIC = 100
     }
+
+    @Test
+    fun caption_sitsAboveTheButtons_orBelowAtTheTopOfTheScreen() {
+        assertEquals(434, captionTop(buttonsTop = 500, buttonsHeight = 56, captionHeight = 60, gap = 6))
+        assertEquals(0, captionTop(buttonsTop = 66, buttonsHeight = 56, captionHeight = 60, gap = 6))
+        assertEquals(102, captionTop(buttonsTop = 40, buttonsHeight = 56, captionHeight = 60, gap = 6))
+    }
 }

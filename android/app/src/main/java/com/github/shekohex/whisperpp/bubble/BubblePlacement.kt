@@ -2,7 +2,7 @@ package com.github.shekohex.whisperpp.bubble
 
 /**
  * Horizontal position of the mic: its distance [inset] in px from the screen edge it is anchored to.
- * Anchoring to the nearer edge lets the cancel button and the caption grow towards the middle of the
+ * Anchoring to the nearer edge lets the side buttons and the caption grow towards the middle of the
  * screen, so the mic never moves under the finger when they appear.
  */
 internal data class BubblePlacement(val anchoredLeft: Boolean, val inset: Int) {
@@ -21,4 +21,10 @@ internal data class BubblePlacement(val anchoredLeft: Boolean, val inset: Int) {
     }
 
     private fun maxInset(screenWidth: Int, micWidth: Int): Int = (screenWidth - micWidth).coerceAtLeast(0)
+}
+
+/** Top of a caption [captionHeight] px high: above buttons that start at [buttonsTop], or below them when it does not fit. */
+internal fun captionTop(buttonsTop: Int, buttonsHeight: Int, captionHeight: Int, gap: Int): Int {
+    val above = buttonsTop - gap - captionHeight
+    return if (above >= 0) above else buttonsTop + buttonsHeight + gap
 }

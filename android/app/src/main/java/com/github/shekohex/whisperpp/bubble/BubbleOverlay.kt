@@ -27,7 +27,8 @@ import kotlin.math.abs
  * never focusable so the editor and its keyboard keep focus. Tap toggles dictation, drag moves it. While a
  * take can still be dropped, a cancel button sits next to the mic (long press on the mic cancels too); while
  * idle, the optional translate button takes that place.
- * A small panel above the mic shows the live transcript and short notices.
+ * A small panel above the mic shows the live transcript and short notices, in a window of its own so the buttons
+ * stay where they are when it appears.
  */
 internal class BubbleOverlay(
     private val context: Context,
@@ -64,13 +65,11 @@ internal class BubbleOverlay(
         }
         val pad = dp(10)
         setPadding(pad, pad / 2, pad, pad / 2)
-        maxWidth = context.resources.displayMetrics.widthPixels * 3 / 4
-        visibility = View.GONE
     }
     private val cancel = sideButton(R.drawable.ic_close, R.string.record_action_cancel, 0xE0202124.toInt(), onCancel)
     private val translate =
         sideButton(R.drawable.ic_translate, R.string.bubble_translate_description, 0xFF1A73E8.toInt(), onTranslate)
-    private val buttons = LinearLayout(context).apply {
+    private val root = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         // Placement is physical (left / right edge), so the order must not flip in RTL locales.
@@ -79,26 +78,15 @@ internal class BubbleOverlay(
         addView(cancel, LinearLayout.LayoutParams(dp(SIDE_SIZE_DP), dp(SIDE_SIZE_DP)))
         addView(mic, LinearLayout.LayoutParams(dp(MIC_SIZE_DP), dp(MIC_SIZE_DP)))
     }
-    private val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(caption, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        })
-        addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-    }
 
-    private val params = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
+    private val params = overlayParams(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL).apply {
         y = context.resources.displayMetrics.heightPixels / 3
     }
+    private val captionParams = overlayParams(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
     private var placement = BubblePlacement(anchoredLeft = false, inset = dp(8))
     private var attached = false
+    private var captionAttached = false
     private var notice: String? = null
     private val endNotice = Runnable {
         notice = null
@@ -124,10 +112,8 @@ internal class BubbleOverlay(
 
     fun hide() {
         if (!attached) return
-        if (notice != null) {
-            clearNotice()
-            showInPanel(null)
-        }
+        clearNotice()
+        showInPanel(null)
         runCatching { windowManager.removeView(root) }
         attached = false
     }
@@ -174,28 +160,41 @@ internal class BubbleOverlay(
     }
 
     private fun showInPanel(text: String?) {
-        if (text.isNullOrBlank()) {
-            caption.visibility = View.GONE
-            caption.text = ""
-        } else {
-            caption.text = text
-            caption.visibility = View.VISIBLE
+        caption.text = text.orEmpty()
+        if (text.isNullOrBlank() || !attached) {
+            if (captionAttached) runCatching { windowManager.removeView(caption) }
+            captionAttached = false
+            return
         }
-        updateWindow()
+        placeCaption()
+        if (captionAttached) {
+            runCatching { windowManager.updateViewLayout(caption, captionParams) }
+        } else {
+            runCatching { windowManager.addView(caption, captionParams) }.onSuccess { captionAttached = true }
+        }
     }
 
-    /** Pins the mic to its edge; the side buttons and the caption go on the side facing the middle. */
+    /** Lines the panel up with the mic's edge, just above the buttons. */
+    private fun placeCaption() {
+        caption.maxWidth = screenWidth() * 3 / 4
+        val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        caption.measure(unbounded, unbounded)
+        captionParams.gravity = params.gravity
+        captionParams.x = params.x
+        captionParams.y = captionTop(params.y, dp(MIC_SIZE_DP), caption.measuredHeight, dp(CAPTION_GAP_DP))
+    }
+
+    /** Pins the mic to its edge; the side buttons go on the side facing the middle. */
     @SuppressLint("RtlHardcoded")
     private fun applyPlacement() {
         val edge = if (placement.anchoredLeft) Gravity.LEFT else Gravity.RIGHT
         params.gravity = Gravity.TOP or edge
         params.x = placement.inset
-        root.gravity = edge
         // At most one side button is visible, so their own order does not matter.
-        val micIndex = if (placement.anchoredLeft) 0 else buttons.childCount - 1
-        if (buttons.indexOfChild(mic) != micIndex) {
-            buttons.removeView(mic)
-            buttons.addView(mic, micIndex)
+        val micIndex = if (placement.anchoredLeft) 0 else root.childCount - 1
+        if (root.indexOfChild(mic) != micIndex) {
+            root.removeView(mic)
+            root.addView(mic, micIndex)
         }
         listOf(cancel, translate).forEach { button ->
             (button.layoutParams as LinearLayout.LayoutParams).apply {
@@ -208,7 +207,19 @@ internal class BubbleOverlay(
 
     private fun updateWindow() {
         if (attached) runCatching { windowManager.updateViewLayout(root, params) }
+        if (captionAttached) {
+            placeCaption()
+            runCatching { windowManager.updateViewLayout(caption, captionParams) }
+        }
     }
+
+    private fun overlayParams(touchFlag: Int) = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or touchFlag,
+        PixelFormat.TRANSLUCENT,
+    )
 
     private fun screenWidth(): Int = context.resources.displayMetrics.widthPixels
 
@@ -295,6 +306,7 @@ internal class BubbleOverlay(
         /** Wide enough that reaching for the mic to finish does not hit cancel. */
         const val SIDE_GAP_DP = 12
 
+        const val CAPTION_GAP_DP = 6
         const val NOTICE_MS = 4_000L
     }
 }
