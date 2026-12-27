@@ -44,10 +44,12 @@ internal class BubbleOverlay(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
 
-    private val micBackground = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val micBackground = GradientDrawable(GradientDrawable.Orientation.TL_BR, READY_COLORS).apply {
+        shape = GradientDrawable.OVAL
+        // Keeps the dark bubble visible on dark screens.
+        setStroke(dp(1), 0x40FFFFFF)
+    }
     private val mic = ImageView(context).apply {
-        setImageResource(R.drawable.ic_mic)
-        setColorFilter(Color.WHITE)
         background = micBackground
         val pad = dp(14)
         setPadding(pad, pad, pad, pad)
@@ -122,14 +124,13 @@ internal class BubbleOverlay(
 
     /** [cancellable] shows the cancel button next to the mic, [translatable] the translate button. */
     fun setLook(look: Look, cancellable: Boolean, translatable: Boolean) {
-        micBackground.setColor(
-            when (look) {
-                Look.READY -> 0xFF455A64.toInt()
-                Look.RECORDING -> 0xFFD93025.toInt()
-                Look.PAUSED -> 0xFFF29900.toInt()
-                Look.BUSY -> 0xFF1A73E8.toInt()
-            }
-        )
+        micBackground.colors = when (look) {
+            Look.READY -> READY_COLORS
+            Look.RECORDING -> solid(0xFFD93025.toInt())
+            Look.PAUSED -> solid(0xFFF29900.toInt())
+            Look.BUSY -> solid(0xFF1A73E8.toInt())
+        }
+        mic.setImageResource(if (look == Look.READY) R.drawable.ic_wave_color else R.drawable.ic_wave)
         mic.alpha = if (look == Look.BUSY) 0.7f else 1f
         cancel.visibility = if (cancellable) View.VISIBLE else View.GONE
         translate.visibility = if (translatable && !cancellable) View.VISIBLE else View.GONE
@@ -296,10 +297,15 @@ internal class BubbleOverlay(
             setOnClickListener { onClick() }
         }
 
+    private fun solid(color: Int) = intArrayOf(color, color)
+
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics).toInt()
 
     private companion object {
+        /** The launcher icon's background. */
+        val READY_COLORS = intArrayOf(0xFF2B2F3E.toInt(), 0xFF12141C.toInt())
+
         const val MIC_SIZE_DP = 56
         const val SIDE_SIZE_DP = 48
 
