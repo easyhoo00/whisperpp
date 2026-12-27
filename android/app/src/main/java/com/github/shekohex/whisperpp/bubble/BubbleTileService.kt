@@ -104,7 +104,7 @@ class BubbleTileService : TileService() {
             statusBar.requestAddTileService(
                 ComponentName(context, BubbleTileService::class.java),
                 context.getString(R.string.bubble_tile_label),
-                Icon.createWithResource(context, R.drawable.ic_tile_bubble),
+                Icon.createWithResource(context, R.drawable.ic_wave),
                 context.mainExecutor,
             ) { result -> noticeFor(result)?.let(onNotice) }
         }
