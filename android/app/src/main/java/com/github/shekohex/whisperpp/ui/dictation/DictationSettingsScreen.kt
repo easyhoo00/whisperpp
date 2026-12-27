@@ -1,5 +1,7 @@
 package com.github.shekohex.whisperpp.ui.dictation
 
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CleaningServices
@@ -35,16 +38,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.shekohex.whisperpp.R
+import com.github.shekohex.whisperpp.bubble.BubbleTileService
 import com.github.shekohex.whisperpp.data.PreferenceKeys.ADD_TRAILING_SPACE
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_RECORDING_START
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_SEND_AFTER_INSERT
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_SWITCH_BACK
 import com.github.shekohex.whisperpp.data.PreferenceKeys.AUTO_TRANSCRIBE_ON_PAUSE
+import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.BUBBLE_TRANSLATE_ENABLED
 import com.github.shekohex.whisperpp.data.PreferenceKeys.CANCEL_CONFIRMATION
 import com.github.shekohex.whisperpp.data.PreferenceKeys.COMMAND_MODE_ENABLED
@@ -62,6 +68,7 @@ import com.github.shekohex.whisperpp.data.PreferenceKeys.STREAMING_ENHANCEMENT_H
 import com.github.shekohex.whisperpp.data.PreferenceKeys.TAP_TO_RECORD
 import com.github.shekohex.whisperpp.ui.components.PageScaffold
 import com.github.shekohex.whisperpp.ui.components.SectionCard
+import com.github.shekohex.whisperpp.ui.components.SettingsRow
 import com.github.shekohex.whisperpp.ui.components.SettingsSwitchRow
 import com.github.shekohex.whisperpp.ui.settings.common.SettingsDropdown
 import com.github.shekohex.whisperpp.ui.settings.common.SettingsHelpAction
@@ -133,6 +140,24 @@ fun DictationSettingsScreen(
             )
         }
         SectionCard(title = stringResource(R.string.dictation_group_bubble)) {
+            Toggle(
+                Icons.Default.Mic,
+                stringResource(R.string.settings_bubble_enabled),
+                BUBBLE_ENABLED,
+                true,
+                supporting = stringResource(R.string.settings_bubble_enabled_desc),
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val context = LocalContext.current
+                SettingsRow(
+                    title = stringResource(R.string.settings_bubble_add_tile),
+                    supporting = stringResource(R.string.settings_bubble_add_tile_desc),
+                    leadingIcon = Icons.Default.AddCircleOutline,
+                    onClick = {
+                        BubbleTileService.requestAdd(context) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                    },
+                )
+            }
             Toggle(
                 Icons.Default.Translate,
                 stringResource(R.string.settings_bubble_translate),

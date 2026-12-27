@@ -24,6 +24,14 @@
     <string name="record_action_cancel">녹음 취소</string>
 
     <string name="dictation_group_bubble">플로팅 버블</string>
+    <string name="bubble_tile_label">받아쓰기 버블</string>
+    <string name="bubble_tile_needs_accessibility">접근성 꺼짐</string>
+    <string name="bubble_tile_already_added">빠른 설정 패널에 이미 있습니다</string>
+    <string name="bubble_tile_add_manually">여기서 추가하지 못했습니다. 빠른 설정 패널의 편집에서 “받아쓰기 버블”을 끌어다 넣어 주세요.</string>
+    <string name="settings_bubble_enabled">버블 표시</string>
+    <string name="settings_bubble_enabled_desc">끄면 플로팅 마이크가 뜨지 않습니다. 접근성 권한은 그대로라 언제든 한 번에 다시 켤 수 있습니다.</string>
+    <string name="settings_bubble_add_tile">빠른 설정 패널에 추가</string>
+    <string name="settings_bubble_add_tile_desc">화면 위에서 쓸어내리는 패널에 버블을 켜고 끄는 버튼을 넣습니다.</string>
     <string name="settings_bubble_translate">번역 버튼 (한글 → 영어)</string>
     <string name="settings_bubble_translate_desc">플로팅 마이크 옆에 작은 버튼을 추가합니다. 누르면 입력칸의 글을 AI 서비스로 보내 영어로 바꿉니다.</string>
 

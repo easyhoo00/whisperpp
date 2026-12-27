@@ -792,6 +792,14 @@
     <string name="bubble_translate_timed_out">Translation took too long. Try again.</string>
     <string name="bubble_translate_cancelled">Translation cancelled</string>
     <string name="dictation_group_bubble">Floating bubble</string>
+    <string name="bubble_tile_label">Dictation bubble</string>
+    <string name="bubble_tile_needs_accessibility">Accessibility is off</string>
+    <string name="bubble_tile_already_added">The button is already in the quick settings panel</string>
+    <string name="bubble_tile_add_manually">Could not add it from here. Open the quick settings panel, tap edit, and drag “Dictation bubble” in.</string>
+    <string name="settings_bubble_enabled">Show the bubble</string>
+    <string name="settings_bubble_enabled_desc">Turn off to hide the floating mic. The accessibility permission stays on, so turning it back on is one tap.</string>
+    <string name="settings_bubble_add_tile">Add to quick settings</string>
+    <string name="settings_bubble_add_tile_desc">Puts an on / off button for the bubble in the panel you swipe down from the top.</string>
     <string name="settings_bubble_translate">Translate button (Korean to English)</string>
     <string name="settings_bubble_translate_desc">Adds a small button next to the floating mic. Tapping it sends the text in the field to your AI provider and replaces it with English.</string>
     <string name="bubble_no_field">Tap a text field first</string>
