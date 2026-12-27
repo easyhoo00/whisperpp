@@ -776,8 +776,24 @@
     <!-- Floating bubble (accessibility) -->
     <string name="bubble_service_label">Whisper++ S bubble</string>
     <string name="bubble_service_summary">Floating mic for dictating with your usual keyboard</string>
-    <string name="bubble_service_description">Shows a floating mic while you type in a text field, so you can dictate without switching keyboards. The service only learns which field is focused and whether the keyboard is open, and writes the transcript into it. It does not read screen content.</string>
+    <string name="bubble_service_description">Shows a floating mic while you type in a text field, so you can dictate without switching keyboards. The service only learns which field is focused and whether the keyboard is open, and writes the transcript into it. If you turn on translation, tapping the translate button also reads the text of that field and sends it to your AI provider. It never reads the rest of the screen.</string>
     <string name="bubble_mic_description">Dictate</string>
+    <string name="bubble_translate_description">Translate into English</string>
+    <string name="bubble_translate_empty">Dictate or type a message in Korean first</string>
+    <string name="bubble_translate_no_korean">No Korean text to translate</string>
+    <string name="bubble_translate_too_long">This text is too long to translate here</string>
+    <string name="bubble_translate_unreadable">This app does not let the bubble read the text field</string>
+    <string name="bubble_translate_no_model">Add an OpenAI API key in Whisper++ S (Providers) to translate</string>
+    <string name="bubble_translate_done">Translated. Check it, then send. Tap again to bring the Korean back.</string>
+    <string name="bubble_translate_restored">Korean text restored</string>
+    <string name="bubble_translate_copied">The text field changed. The translation is on the clipboard.</string>
+    <string name="bubble_translate_failed">Translation failed: %1$s</string>
+    <string name="bubble_translate_failed_plain">Translation failed. Try again.</string>
+    <string name="bubble_translate_timed_out">Translation took too long. Try again.</string>
+    <string name="bubble_translate_cancelled">Translation cancelled</string>
+    <string name="dictation_group_bubble">Floating bubble</string>
+    <string name="settings_bubble_translate">Translate button (Korean to English)</string>
+    <string name="settings_bubble_translate_desc">Adds a small button next to the floating mic. Tapping it sends the text in the field to your AI provider and replaces it with English.</string>
     <string name="bubble_no_field">Tap a text field first</string>
     <string name="bubble_cancelled">Dictation cancelled</string>
     <string name="bubble_disclosure_needed">Dictate once with the Whisper++ S keyboard first to accept the privacy notice</string>

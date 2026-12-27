@@ -17,13 +17,16 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import com.github.shekohex.whisperpp.R
 import kotlin.math.abs
 
 /**
  * The floating mic: an accessibility overlay window (needs no "display over other apps" permission),
  * never focusable so the editor and its keyboard keep focus. Tap toggles dictation, drag moves it. While a
- * take can still be dropped, a cancel button sits next to the mic (long press on the mic cancels too).
+ * take can still be dropped, a cancel button sits next to the mic (long press on the mic cancels too); while
+ * idle, the optional translate button takes that place.
  * A small panel above the mic shows the live transcript.
  */
 internal class BubbleOverlay(
@@ -31,6 +34,7 @@ internal class BubbleOverlay(
     private val onTap: () -> Unit,
     private val onLongPress: () -> Unit,
     private val onCancel: () -> Unit,
+    private val onTranslate: () -> Unit,
 ) {
     enum class Look { READY, RECORDING, PAUSED, BUSY }
 
@@ -63,26 +67,16 @@ internal class BubbleOverlay(
         maxWidth = context.resources.displayMetrics.widthPixels * 3 / 4
         visibility = View.GONE
     }
-    private val cancel = ImageView(context).apply {
-        setImageResource(R.drawable.ic_close)
-        setColorFilter(Color.WHITE)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xE0202124.toInt())
-        }
-        val pad = dp(12)
-        setPadding(pad, pad, pad, pad)
-        elevation = dp(6).toFloat()
-        contentDescription = context.getString(R.string.record_action_cancel)
-        visibility = View.GONE
-        setOnClickListener { onCancel() }
-    }
+    private val cancel = sideButton(R.drawable.ic_close, R.string.record_action_cancel, 0xE0202124.toInt(), onCancel)
+    private val translate =
+        sideButton(R.drawable.ic_translate, R.string.bubble_translate_description, 0xFF1A73E8.toInt(), onTranslate)
     private val buttons = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         // Placement is physical (left / right edge), so the order must not flip in RTL locales.
         layoutDirection = View.LAYOUT_DIRECTION_LTR
-        addView(cancel, LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)))
+        addView(translate, LinearLayout.LayoutParams(dp(SIDE_SIZE_DP), dp(SIDE_SIZE_DP)))
+        addView(cancel, LinearLayout.LayoutParams(dp(SIDE_SIZE_DP), dp(SIDE_SIZE_DP)))
         addView(mic, LinearLayout.LayoutParams(dp(MIC_SIZE_DP), dp(MIC_SIZE_DP)))
     }
     private val root = LinearLayout(context).apply {
@@ -110,7 +104,7 @@ internal class BubbleOverlay(
     val anchorView: View get() = root
 
     init {
-        setLook(Look.READY, cancellable = false)
+        setLook(Look.READY, cancellable = false, translatable = false)
         applyPlacement()
         installTouchHandling()
     }
@@ -131,8 +125,8 @@ internal class BubbleOverlay(
 
     val isShown: Boolean get() = attached
 
-    /** [cancellable] shows the cancel button next to the mic. */
-    fun setLook(look: Look, cancellable: Boolean) {
+    /** [cancellable] shows the cancel button next to the mic, [translatable] the translate button. */
+    fun setLook(look: Look, cancellable: Boolean, translatable: Boolean) {
         micBackground.setColor(
             when (look) {
                 Look.READY -> 0xFF455A64.toInt()
@@ -143,6 +137,7 @@ internal class BubbleOverlay(
         )
         mic.alpha = if (look == Look.BUSY) 0.7f else 1f
         cancel.visibility = if (cancellable) View.VISIBLE else View.GONE
+        translate.visibility = if (translatable && !cancellable) View.VISIBLE else View.GONE
     }
 
     fun setCaption(text: String?) {
@@ -156,21 +151,24 @@ internal class BubbleOverlay(
         updateWindow()
     }
 
-    /** Pins the mic to its edge; the cancel button and the caption go on the side facing the middle. */
+    /** Pins the mic to its edge; the side buttons and the caption go on the side facing the middle. */
     @SuppressLint("RtlHardcoded")
     private fun applyPlacement() {
         val edge = if (placement.anchoredLeft) Gravity.LEFT else Gravity.RIGHT
         params.gravity = Gravity.TOP or edge
         params.x = placement.inset
         root.gravity = edge
-        val cancelIndex = if (placement.anchoredLeft) 1 else 0
-        if (buttons.indexOfChild(cancel) != cancelIndex) {
-            buttons.removeView(cancel)
-            buttons.addView(cancel, cancelIndex)
+        // At most one side button is visible, so their own order does not matter.
+        val micIndex = if (placement.anchoredLeft) 0 else buttons.childCount - 1
+        if (buttons.indexOfChild(mic) != micIndex) {
+            buttons.removeView(mic)
+            buttons.addView(mic, micIndex)
         }
-        (cancel.layoutParams as LinearLayout.LayoutParams).apply {
-            leftMargin = if (placement.anchoredLeft) dp(CANCEL_GAP_DP) else 0
-            rightMargin = if (placement.anchoredLeft) 0 else dp(CANCEL_GAP_DP)
+        listOf(cancel, translate).forEach { button ->
+            (button.layoutParams as LinearLayout.LayoutParams).apply {
+                leftMargin = if (placement.anchoredLeft) dp(SIDE_GAP_DP) else 0
+                rightMargin = if (placement.anchoredLeft) 0 else dp(SIDE_GAP_DP)
+            }
         }
         updateWindow()
     }
@@ -238,14 +236,30 @@ internal class BubbleOverlay(
         applyPlacement()
     }
 
+    private fun sideButton(@DrawableRes icon: Int, @StringRes description: Int, color: Int, onClick: () -> Unit) =
+        ImageView(context).apply {
+            setImageResource(icon)
+            setColorFilter(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+            }
+            val pad = dp(12)
+            setPadding(pad, pad, pad, pad)
+            elevation = dp(6).toFloat()
+            contentDescription = context.getString(description)
+            visibility = View.GONE
+            setOnClickListener { onClick() }
+        }
+
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics).toInt()
 
     private companion object {
         const val MIC_SIZE_DP = 56
-        const val CANCEL_SIZE_DP = 48
+        const val SIDE_SIZE_DP = 48
 
         /** Wide enough that reaching for the mic to finish does not hit cancel. */
-        const val CANCEL_GAP_DP = 12
+        const val SIDE_GAP_DP = 12
     }
 }
