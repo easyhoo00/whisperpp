@@ -27,6 +27,7 @@ import com.github.shekohex.whisperpp.ime.ClipboardAccess
 import com.github.shekohex.whisperpp.ime.ImeComponents
 import com.github.shekohex.whisperpp.ime.ImeHost
 import com.github.shekohex.whisperpp.ime.KeyboardStateProjector
+import com.github.shekohex.whisperpp.ime.NoticeHost
 import com.github.shekohex.whisperpp.ime.showShortToast
 import com.github.shekohex.whisperpp.privacy.SecureFieldDetector
 import com.github.shekohex.whisperpp.ui.keyboard.RecordIntent
@@ -51,7 +52,7 @@ private const val HIDE_DELAY_MS = 600L
  * an [ImeHost] backed by this service, so providers, dictionary, replacements, enhancement and history
  * behave exactly as in the keyboard.
  */
-class BubbleAccessibilityService : AccessibilityService() {
+class BubbleAccessibilityService : AccessibilityService(), NoticeHost {
     private val scope = MainScope() + Dispatchers.Main.immediate
     private val handler = Handler(Looper.getMainLooper())
 
@@ -301,6 +302,8 @@ class BubbleAccessibilityService : AccessibilityService() {
             showShortToast(getString(R.string.bubble_translate_copied))
         }
     }
+
+    override fun showNotice(message: String): Boolean = overlay?.showNotice(message) ?: false
 
     private fun cancelCurrent() {
         val running = translation
