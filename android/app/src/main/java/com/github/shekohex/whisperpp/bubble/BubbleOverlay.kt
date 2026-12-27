@@ -27,7 +27,7 @@ import kotlin.math.abs
  * never focusable so the editor and its keyboard keep focus. Tap toggles dictation, drag moves it. While a
  * take can still be dropped, a cancel button sits next to the mic (long press on the mic cancels too); while
  * idle, the optional translate button takes that place.
- * A small panel above the mic shows the live transcript.
+ * A small panel above the mic shows the live transcript and short notices.
  */
 internal class BubbleOverlay(
     private val context: Context,
@@ -99,6 +99,11 @@ internal class BubbleOverlay(
 
     private var placement = BubblePlacement(anchoredLeft = false, inset = dp(8))
     private var attached = false
+    private var notice: String? = null
+    private val endNotice = Runnable {
+        notice = null
+        showInPanel(null)
+    }
 
     /** A view to back the input-connection adapter; never shown. */
     val anchorView: View get() = root
@@ -119,6 +124,10 @@ internal class BubbleOverlay(
 
     fun hide() {
         if (!attached) return
+        if (notice != null) {
+            clearNotice()
+            showInPanel(null)
+        }
         runCatching { windowManager.removeView(root) }
         attached = false
     }
@@ -141,6 +150,30 @@ internal class BubbleOverlay(
     }
 
     fun setCaption(text: String?) {
+        // An empty transcript must not wipe a notice; a new one replaces it.
+        if (text.isNullOrBlank() && notice != null) return
+        clearNotice()
+        showInPanel(text)
+    }
+
+    /**
+     * Shows [text] above the mic for a few seconds. Returns false when the bubble is not on screen.
+     */
+    fun showNotice(text: String): Boolean {
+        if (!attached) return false
+        clearNotice()
+        notice = text
+        showInPanel(text)
+        handler.postDelayed(endNotice, NOTICE_MS)
+        return true
+    }
+
+    private fun clearNotice() {
+        handler.removeCallbacks(endNotice)
+        notice = null
+    }
+
+    private fun showInPanel(text: String?) {
         if (text.isNullOrBlank()) {
             caption.visibility = View.GONE
             caption.text = ""
@@ -261,5 +294,7 @@ internal class BubbleOverlay(
 
         /** Wide enough that reaching for the mic to finish does not hit cancel. */
         const val SIDE_GAP_DP = 12
+
+        const val NOTICE_MS = 4_000L
     }
 }
